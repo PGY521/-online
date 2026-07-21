@@ -153,3 +153,55 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: 8px
   .layout { grid-template-columns: 1fr; }
   .gacha-cards { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* =================== v3 互动玩法样式 =================== */
+
+/* 精力分配 */
+.devote { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 14px 0; }
+.dev {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 12px 6px; background: var(--panel2); border: 1px solid var(--line);
+  color: var(--text); border-radius: 10px; font-size: 13px; font-weight: 700;
+}
+.dev small { font-size: 10px; color: var(--muted); font-weight: 400; }
+.dev:hover { border-color: var(--accent); background: #26263a; transform: translateY(-1px); }
+.dev:active { transform: translateY(0); }
+.play-extra { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+.play-extra .ghost.sm { flex: 1; min-width: 100px; }
+
+/* 阶段委托 */
+.quest {
+  background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--accent2);
+  border-radius: 8px; padding: 10px 12px; margin: 8px 0; font-size: 13px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.quest.done { border-left-color: var(--ok); opacity: 0.7; }
+.quest b { color: var(--text); }
+.quest .ok { color: var(--ok); font-size: 12px; }
+
+/* 弹层 mini */
+.modal-box.mini { max-width: 420px; }
+.modal-box.mini .edesc { color: var(--muted); margin-bottom: 14px; }
+
+/* 交易所 */
+.ex-price { font-size: 15px; margin: 6px 0 10px; }
+.ex-price b { color: var(--accent); font-size: 22px; }
+.ex-spark { display: flex; align-items: flex-end; gap: 3px; height: 56px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px; margin-bottom: 12px; }
+.ex-spark i { flex: 1; background: var(--accent2); border-radius: 2px 2px 0 0; min-height: 4px; }
+
+/* 抢红包 */
+.red-track { position: relative; height: 34px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; margin: 12px 0; overflow: hidden; }
+.red-zone { position: absolute; top: 0; bottom: 0; background: rgba(107,203,119,0.35); border-left: 2px solid var(--ok); border-right: 2px solid var(--ok); }
+.red-marker { position: absolute; top: 0; bottom: 0; width: 12px; background: var(--accent); border-radius: 3px; box-shadow: 0 0 8px rgba(239,159,39,0.7); }
+.red-info { text-align: center; min-height: 20px; color: var(--accent); font-size: 13px; margin: 8px 0; }
+
+/* 命运轮盘 */
+.wheel-box { text-align: center; }
+.wheel {
+  width: 180px; height: 180px; margin: 14px auto; border-radius: 50%;
+  background: conic-gradient(#ef9f27 0 45deg, #4d96ff 45deg 90deg, #6bcb77 90deg 135deg, #ff6b6b 135deg 180deg,
+    #ef9f27 180deg 225deg, #4d96ff 225deg 270deg, #6bcb77 270deg 315deg, #ff6b6b 315deg 360deg);
+  border: 4px solid var(--line); transition: transform 3s cubic-bezier(0.17, 0.67, 0.32, 1);
+  position: relative; display: flex; align-items: center; justify-content: center;
+}
+.wheel-label { font-size: 30px; background: var(--bg); width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center; border: 2px solid var(--accent); }

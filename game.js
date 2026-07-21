@@ -1,4 +1,4 @@
-// 地球Online - 游戏逻辑、机制与渲染（v2 全机制版）
+// 地球Online - 游戏逻辑、机制与渲染（v3 互动玩法版）
 (function () {
   'use strict';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,6 +35,7 @@
     event: () => beep(330, 0.12, 'triangle', 0.06),
     good: () => { beep(523, 0.1, 'square', 0.06); setTimeout(() => beep(784, 0.14, 'square', 0.06), 100); },
     bad: () => beep(160, 0.18, 'sawtooth', 0.06),
+    coin: () => { beep(880, 0.06, 'square', 0.05); setTimeout(() => beep(1175, 0.09, 'square', 0.05), 70); },
     end: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.07), i * 130)); },
   };
   function toggleBGM() {
@@ -84,6 +85,10 @@
       meta: loadMeta(),
       ended: false, ending: null, score: 0, rank: null,
       settings: loadSettings(),
+      // ---- v3 ----
+      ap: 3, apMax: 3,
+      stock: { price: STOCK.start, shares: 0, history: [STOCK.start] },
+      quest: null, lastStage: '童年',
     };
     const st = localStorage.getItem('eo_streak');
     S.checkedToday = st === todayStr();
@@ -141,15 +146,207 @@
 
   function startPlay() {
     S.phase = 'play';
+    S.lastStage = getStage(S.age);
+    genQuest();
     log('【出生】你在' + S.city.name + '降生，家庭：' + S.fam.name + '，职业方向：' + S.jobName + '。');
     SFX.event();
     render();
+  }
+
+  // ---------- 阶段委托 ----------
+  function genQuest() {
+    const stage = getStage(S.age);
+    const pool = (QUESTS && QUESTS[stage]) || [];
+    if (!pool.length) { S.quest = null; return; }
+    const q = pick(pool);
+    S.quest = { text: q.text, cond: q.cond, reward: q.reward, claimed: false };
+  }
+  function checkQuest() {
+    if (S.phase !== 'play' || !S.quest || S.quest.claimed) return;
+    if (S.quest.cond(S)) {
+      S.quest.claimed = true;
+      const r = S.quest.reward; applyEffects(r);
+      let rw = ''; if (r.exp) rw += ' 经验+' + r.exp; if (r.money) rw += ' ¥' + Math.round(r.money).toLocaleString(); if (r.attrs) rw += ' 属性↑';
+      log('📌 委托完成：' + S.quest.text + '。奖励' + rw.trim());
+      SFX.good(); checkAchievements();
+    }
+  }
+
+  // ---------- 精力分配（主动操作）----------
+  function devote(type) {
+    if (S.currentEvent || S.ended) return;
+    if (S.ap <= 0) { SFX.bad(); return; }
+    ensureAudio();
+    S.ap--;
+    if (type === 'work') {
+      const g = S.salary > 0 ? Math.round(S.salary * 0.25) : rnd(1500, 3500);
+      S.money += g; S.attrs.财运 = clamp(S.attrs.财运 + 1, 0, 100);
+      log('【打工】你搬了一年砖，+¥' + g.toLocaleString() + '，财运+1。');
+    } else if (type === 'study') {
+      const a = pick(ATTRS); const v = rnd(2, 4);
+      S.attrs[a] = clamp(S.attrs[a] + v, 0, 100); S.attrs.智商 = clamp(S.attrs.智商 + 1, 0, 100); S.exp += 5;
+      log('【进修】你啃下一本书，' + a + '+' + v + '，智商+1，经验+5。');
+    } else if (type === 'social') {
+      S.attrs.情商 = clamp(S.attrs.情商 + 2, 0, 100); S.relations.friends.int = clamp(S.relations.friends.int + 4, 0, 100);
+      if (S.relations.partner && S.relations.partner.alive) S.relations.partner.int = clamp(S.relations.partner.int + 2, 0, 100);
+      log('【社交】你经营关系，情商+2，朋友亲密度+4。');
+    } else if (type === 'health') {
+      S.attrs.体力 = clamp(S.attrs.体力 + 4, 0, 100);
+      log('【养生】你跑步健身，体力+4。');
+    } else if (type === 'fun') {
+      S.attrs.运气 = clamp(S.attrs.运气 + 2, 0, 100); S.attrs.颜值 = clamp(S.attrs.颜值 + 1, 0, 100);
+      log('【娱乐】你吃喝玩乐，运气+2，颜值+1。');
+    }
+    SFX.good(); checkAchievements(); checkEnd(); checkQuest(); render();
+  }
+
+  // ---------- 交易所（股市）----------
+  function tickStock() {
+    const s = S.stock;
+    if (Math.random() < 0.07) {
+      s.price = Math.max(10, Math.round(s.price * (0.6 + Math.random() * 0.15)));
+      log('【交易所】' + STOCK.name + ' 暴跌！现价 ¥' + s.price + '。韭菜沉默了。');
+      SFX.bad();
+    } else {
+      s.price = Math.max(10, s.price + rnd(-8, 10));
+    }
+    s.history.push(s.price);
+    if (s.history.length > 60) s.history.shift();
+  }
+  function openExchange() {
+    const overlay = document.createElement('div'); overlay.className = 'modal';
+    document.body.appendChild(overlay);
+    function build() {
+      const s = S.stock;
+      const bars = s.history.slice(-24).map(p => { const h = Math.max(4, Math.round(p / STOCK.start * 44)); return '<i style="height:' + h + 'px"></i>'; }).join('');
+      overlay.innerHTML = '<div class="modal-box mini">' +
+        '<h3>📈 ' + STOCK.name + ' 交易所</h3>' +
+        '<div class="ex-price">现价 <b>¥' + s.price + '</b></div>' +
+        '<div class="ex-spark">' + bars + '</div>' +
+        '<div class="row"><span>持仓</span><b>' + s.shares + ' 股</b></div>' +
+        '<div class="row"><span>市值</span><b>¥' + (s.shares * s.price).toLocaleString() + '</b></div>' +
+        '<div class="meta-row">' +
+        '<button class="ghost sm" id="buy">买入100股 (¥' + (s.price * 100).toLocaleString() + ')</button>' +
+        '<button class="ghost sm" id="sell">卖出100股 (¥' + (s.price * 100).toLocaleString() + ')</button>' +
+        '</div>' +
+        '<p class="muted">每年价格随机波动，偶发暴跌。低买高卖，别成统计里的韭菜。</p>' +
+        '<button class="primary" id="ex-close">关闭</button></div>';
+      overlay.querySelector('#buy').onclick = () => {
+        const c = s.price * 100; if (S.money < c) { SFX.bad(); return; }
+        S.money -= c; s.shares += 100; SFX.coin();
+        log('【交易所】买入100股 @¥' + s.price + '。'); build(); render();
+      };
+      overlay.querySelector('#sell').onclick = () => {
+        if (s.shares < 100) { SFX.bad(); return; }
+        s.shares -= 100; S.money += s.price * 100; SFX.coin();
+        log('【交易所】卖出100股 @¥' + s.price + '。'); build(); render();
+      };
+      overlay.querySelector('#ex-close').onclick = () => document.body.removeChild(overlay);
+    }
+    build();
+  }
+
+  // ---------- 迷你游戏：抢红包 ----------
+  function openRed() {
+    ensureAudio();
+    const overlay = document.createElement('div'); overlay.className = 'modal';
+    overlay.innerHTML = '<div class="modal-box mini">' +
+      '<h3>🧧 抢红包大作战</h3>' +
+      '<p class="muted">标记滑到绿色区时猛击「抢！」，手速+运气决定红包大小。</p>' +
+      '<div class="red-track"><div class="red-zone" id="rz"></div><div class="red-marker" id="rm"></div></div>' +
+      '<div class="red-info" id="ri">准备…</div>' +
+      '<button class="primary" id="red-go">抢！</button>' +
+      '<button class="ghost sm" id="red-close">溜了</button></div>';
+    document.body.appendChild(overlay);
+    const zone = overlay.querySelector('#rz'), marker = overlay.querySelector('#rm'), info = overlay.querySelector('#ri'), go = overlay.querySelector('#red-go');
+    const W = 240, zW = 46;
+    let zp = rnd(0, W - zW), dir = 1, pos = 0, speed = 3 + Math.random() * 3, timer = null, active = true;
+    zone.style.left = zp + 'px'; zone.style.width = zW + 'px';
+    function step() { if (!active) return; pos += dir * speed; if (pos >= W - 12) { pos = W - 12; dir = -1; } if (pos <= 0) { pos = 0; dir = 1; } marker.style.left = pos + 'px'; }
+    timer = setInterval(step, 16);
+    function hit() {
+      if (!active) { document.body.removeChild(overlay); openRed(); return; }
+      active = false; clearInterval(timer);
+      const center = pos + 6, zc = zp + zW / 2, diff = Math.abs(center - zc);
+      let reward;
+      if (diff < zW / 2) { reward = Math.round(2000 + S.attrs.运气 * 60 + Math.random() * 2000); info.textContent = '🎯 神之手！红包 ¥' + reward.toLocaleString(); SFX.good(); }
+      else if (diff < zW) { reward = Math.round(800 + S.attrs.运气 * 20); info.textContent = '👍 抢到点汤，¥' + reward.toLocaleString(); SFX.click(); }
+      else { reward = Math.round(100 + Math.random() * 200); info.textContent = '💢 手慢了，就俩钢镚 ¥' + reward; SFX.bad(); }
+      S.money += reward; log('【抢红包】' + info.textContent + '。'); checkAchievements(); render();
+      go.textContent = '再抢一次';
+    }
+    go.onclick = hit;
+    overlay.querySelector('#red-close').onclick = () => document.body.removeChild(overlay);
+  }
+
+  // ---------- 迷你游戏：高考答题 ----------
+  function openQuiz() {
+    ensureAudio();
+    let idx = 0, score = 0;
+    const overlay = document.createElement('div'); overlay.className = 'modal';
+    document.body.appendChild(overlay);
+    function renderQ() {
+      if (idx >= QUIZ.length) {
+        const g = score * 2000;
+        S.attrs.智商 = clamp(S.attrs.智商 + score * 3, 0, 100); S.money += g; S.exp += score * 5;
+        log('【高考】答对 ' + score + '/' + QUIZ.length + '，智商+' + score * 3 + '，¥' + g.toLocaleString() + '。');
+        SFX.good(); checkAchievements(); render();
+        overlay.innerHTML = '<div class="modal-box mini"><h3>🎓 高考放榜</h3><p class="edesc">答对 ' + score + '/' + QUIZ.length + ' 题。智商+' + score * 3 + '，奖励 ¥' + g.toLocaleString() + '。</p><button class="primary" id="q-close">收下</button></div>';
+        overlay.querySelector('#q-close').onclick = () => document.body.removeChild(overlay);
+        return;
+      }
+      const item = QUIZ[idx];
+      overlay.innerHTML = '<div class="modal-box mini"><h3>🎓 高考模拟 · 第 ' + (idx + 1) + '/' + QUIZ.length + ' 题</h3><p class="edesc">' + item.q + '</p>' +
+        item.a.map((t, i) => '<button class="choice" data-i="' + i + '">' + t + '</button>').join('') +
+        '<div class="red-info" id="qi"></div></div>';
+      overlay.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+        const i = parseInt(b.dataset.i, 10);
+        const qi = overlay.querySelector('#qi');
+        if (i === item.ans) { score++; qi.textContent = '✅ 答对！'; SFX.good(); }
+        else { qi.textContent = '❌ 错，答案是「' + item.a[item.ans] + '」'; SFX.bad(); }
+        idx++; setTimeout(renderQ, 450);
+      });
+    }
+    renderQ();
+  }
+
+  // ---------- 迷你游戏：命运轮盘 ----------
+  function openWheel() {
+    ensureAudio();
+    const overlay = document.createElement('div'); overlay.className = 'modal';
+    const segs = WHEEL;
+    overlay.innerHTML = '<div class="modal-box mini wheel-box">' +
+      '<h3>🎡 命运轮盘</h3>' +
+      '<p class="muted">免费转一次，落点由运气说了算。</p>' +
+      '<div class="wheel" id="wheel"><div class="wheel-label">🎡</div></div>' +
+      '<div class="red-info" id="wi">点击转动</div>' +
+      '<button class="primary" id="spin">转动命运</button>' +
+      '<button class="ghost sm" id="w-close">溜了</button></div>';
+    document.body.appendChild(overlay);
+    const wheel = overlay.querySelector('#wheel'), wi = overlay.querySelector('#wi'), spin = overlay.querySelector('#spin');
+    let spinning = false;
+    spin.onclick = () => {
+      if (spinning) return; spinning = true;
+      const idx = Math.floor(Math.random() * segs.length);
+      const per = 360 / segs.length;
+      const rot = 360 * 6 + (360 - idx * per) + Math.random() * per * 0.6;
+      wheel.style.transform = 'rotate(' + rot + 'deg)';
+      wi.textContent = '命运转动中……';
+      setTimeout(() => {
+        const w = segs[idx]; applyEffects(w.effects);
+        wi.textContent = '🎯 ' + w.label + '：' + w.result; SFX.gacha_end();
+        log('【轮盘】' + w.label + '：' + w.result); checkAchievements(); checkEnd(); render();
+        spinning = false; spin.textContent = '再转一次';
+      }, 3200);
+    };
+    overlay.querySelector('#w-close').onclick = () => document.body.removeChild(overlay);
   }
 
   function advanceYear() {
     if (S.currentEvent || S.ended) return;
     ensureAudio();
     S.age++;
+    S.ap = S.apMax;
     // 职业里程碑
     if (S.age === 22 && S.salary === 0) {
       S.salary = ID2JOB[S.jobId].salary(S);
@@ -176,6 +373,10 @@
       if (S.debt > 0) S.debt = Math.round(S.debt * 1.05);
     }
     S.exp += 10;
+    tickStock();
+    // 阶段委托刷新
+    const stage = getStage(S.age);
+    if (stage !== S.lastStage) { S.lastStage = stage; genQuest(); }
     // 关系丧亲
     if (S.relations.parents.alive && S.age >= 45 && Math.random() < 0.10) {
       S.relations.parents.alive = false;
@@ -188,18 +389,18 @@
       log('【关系】队友已离线：伴侣。'); SFX.bad(); checkEnd(); render(); return;
     }
     // 抽事件
-    const stage = getStage(S.age);
-    let avail = EVENTS.filter(e => e.job === S.jobName && e.stage === stage && !S.seen.includes(e.id));
-    if (!avail.length) avail = EVENTS.filter(e => e.stage === stage && !e.job && !e.rel && !e.announce && !S.seen.includes(e.id));
+    const evStage = getStage(S.age);
+    let avail = EVENTS.filter(e => e.job === S.jobName && e.stage === evStage && !S.seen.includes(e.id));
+    if (!avail.length) avail = EVENTS.filter(e => e.stage === evStage && !e.job && !e.rel && !e.announce && !S.seen.includes(e.id));
     if (avail.length) {
       const ev = pick(avail); S.currentEvent = ev; S.seen.push(ev.id);
-      log('【' + stage + '】' + ev.title); SFX.event();
+      log('【' + evStage + '】' + ev.title); SFX.event();
     } else if (Math.random() < 0.18) {
       const anns = EVENTS.filter(e => e.announce && !S.seen.includes(e.id));
       if (anns.length) { const ev = pick(anns); S.currentEvent = ev; S.seen.push(ev.id); log('【系统】' + ev.title); SFX.event(); }
-      else log('【' + stage + '】这一年风平浪静。');
+      else log('【' + evStage + '】这一年风平浪静。');
     } else {
-      log('【' + stage + '】这一年风平浪静，没什么大事。');
+      log('【' + evStage + '】这一年风平浪静，没什么大事。');
     }
     checkEnd();
     render();
@@ -375,7 +576,7 @@
     x.fillStyle = '#e8e8f0'; x.font = 'bold 40px monospace';
     x.fillText('评分 ' + S.score, 300, 256);
     x.fillStyle = '#8a8aa0'; x.font = '15px monospace';
-    x.fillText('段位：' + (S.rank ? S.rank.name : '—') + ' · 年龄 ' + S.age + ' · 重生币 ' + S.meta.coins, 300, 288);
+    x.fillText('段位：' + (S.rank ? S.rank.name : '—') + ' · 年龄 ' + S.age + ' · 重生币 ' + S.meta.coins + ' · 持仓 ' + S.stock.shares + '股', 300, 288);
     let y = 330;
     ATTRS.forEach(a => {
       const v = S.attrs[a];
@@ -420,6 +621,15 @@
       '<div class="rel"><span>伴侣</span><b class="' + (r.partner ? '' : 'neg') + '">' + pa + '</b></div>' +
       '<div class="rel"><span>子女</span><b>' + ch + '</b></div>';
   }
+  function questPanel() {
+    if (!S.quest) return '';
+    const q = S.quest;
+    return '<h3>📌 阶段委托</h3>' +
+      '<div class="quest ' + (q.claimed ? 'done' : '') + '">' +
+      '<b>' + q.text + '</b>' +
+      (q.claimed ? '<span class="ok">✓ 已完成</span>' : '<span class="muted">进行中…</span>') +
+      '</div>';
+  }
 
   function renderStart() {
     const slotBtns = [0, 1, 2].map(i => {
@@ -453,6 +663,7 @@
   }
 
   function renderPlay() {
+    checkQuest();
     const eventHtml = S.currentEvent ? (
       (() => {
         const ev = S.currentEvent;
@@ -467,9 +678,23 @@
       })()
     ) : (
       '<div class="event calm">' +
-      '<div class="etag">' + getStage(S.age) + ' · 平稳</div>' +
-      '<h3>这一年没什么波澜</h3>' +
-      '<p class="edesc">点下面的"推进一年"继续你的人生。遇到事件时再来选。</p>' +
+      '<div class="etag">' + getStage(S.age) + ' · 本年可操作</div>' +
+      '<h3>今年你想怎么过？</h3>' +
+      '<p class="edesc">分配你的精力（⚡' + S.ap + '/' + S.apMax + '），做点实事，再「推进一年」触发剧情。</p>' +
+      '<div class="devote">' +
+      '<button class="dev" data-dev="work">💼 打工<small>+钱·财运</small></button>' +
+      '<button class="dev" data-dev="study">📖 进修<small>+属性·经验</small></button>' +
+      '<button class="dev" data-dev="social">🤝 社交<small>+情商·关系</small></button>' +
+      '<button class="dev" data-dev="health">🏃 养生<small>+体力</small></button>' +
+      '<button class="dev" data-dev="fun">🎉 娱乐<small>+运气·颜值</small></button>' +
+      '</div>' +
+      '<div class="play-extra">' +
+      '<button class="ghost sm" data-extra="exchange">📈 交易所</button>' +
+      '<button class="ghost sm" data-mini="red">🧧 抢红包</button>' +
+      '<button class="ghost sm" data-mini="quiz">🎓 高考</button>' +
+      '<button class="ghost sm" data-mini="wheel">🎡 命运轮盘</button>' +
+      '</div>' +
+      (S.ap > 0 ? '' : '<p class="muted">精力用尽，点「推进一年」进入下一年吧。</p>') +
       '</div>'
     );
     const footer = S.currentEvent ? '' : '<div class="footer"><button id="btn-advance" class="primary">推进一年 ▶</button></div>';
@@ -485,6 +710,7 @@
       '<span>难度 <b class="warn">' + S.diff.name + '</b></span>' +
       '<span>' + S.city.name + '</span>' +
       '<span>' + S.jobName + (S.retired ? '(退)' : '') + '</span>' +
+      '<span>⚡' + S.ap + '/' + S.apMax + '</span>' +
       '<span class="rank" style="color:' + (S.rank ? S.rank.color : '#ef9f27') + '">⬡' + S.meta.coins + '</span>' +
       '</header>' +
       '<div class="layout">' +
@@ -495,6 +721,7 @@
       '<div class="row"><span>负债</span><b class="' + (S.debt > 0 ? 'neg' : '') + '">¥' + Math.round(S.debt).toLocaleString() + '</b></div>' +
       '<div class="row"><span>房产</span><b>' + (S.house ? '有房' : '租房') + '</b></div>' +
       '<div class="row"><span>被动收入</span><b class="ok">¥' + Math.round(S.passive.rent + S.passive.dividend).toLocaleString() + '</b></div>' +
+      '<div class="row"><span>持股</span><b>' + S.stock.shares + ' 股</b></div>' +
       '<div class="row"><span>经验</span><b>' + S.exp + '</b></div>' +
       '<h3>技能 (' + Object.keys(S.skills).length + ')</h3>' +
       '<div class="achs">' + SKILLS.filter(s => S.skills[s.id]).map(s => '<span class="ach on" title="' + s.desc + '">' + s.name + '</span>').join('') + '</div>' +
@@ -504,6 +731,7 @@
       '<main class="panel">' + eventHtml + '</main>' +
       '<aside class="panel">' +
       relPanel() +
+      questPanel() +
       '<h3>时间线</h3>' +
       '<div class="log">' + [...S.log].slice(-16).reverse().map(l => '<div class="li">' + l + '</div>').join('') + '</div>' +
       '<h3>成就 (' + S.achievements.length + '/' + ACHIEVEMENTS.length + ')</h3>' +
@@ -528,6 +756,7 @@
       '<div>金钱 ¥' + Math.round(S.money).toLocaleString() + '</div>' +
       '<div>负债 ¥' + Math.round(S.debt).toLocaleString() + '</div>' +
       '<div>房产 ' + (S.house ? '有' : '无') + '</div>' +
+      '<div>持股 ' + S.stock.shares + '</div>' +
       '<div>成就 ' + S.achievements.length + '</div>' +
       '<div>重生币 ⬡' + S.meta.coins + '</div>' +
       '</div>' +
@@ -580,6 +809,11 @@
       const adv = document.getElementById('btn-advance'); if (adv) adv.onclick = advanceYear;
       const sg = document.getElementById('btn-sign'); if (sg) sg.onclick = signIn;
       root.querySelectorAll('.skillbtn').forEach(b => b.onclick = () => learnSkill(b.dataset.skill));
+      root.querySelectorAll('[data-dev]').forEach(b => b.onclick = () => devote(b.dataset.dev));
+      root.querySelectorAll('[data-extra]').forEach(b => b.onclick = () => { if (b.dataset.extra === 'exchange') openExchange(); });
+      root.querySelectorAll('[data-mini]').forEach(b => b.onclick = () => {
+        const m = b.dataset.mini; if (m === 'red') openRed(); else if (m === 'quiz') openQuiz(); else openWheel();
+      });
       root.querySelectorAll('[data-save]').forEach(b => b.onclick = () => saveGame(parseInt(b.dataset.save, 10)));
       const set = document.getElementById('btn-set'); if (set) set.onclick = openSettings;
     } else {

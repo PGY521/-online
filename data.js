@@ -473,3 +473,54 @@ const GACHA_LINES = [
   'RNGesus 正在掷骰子……',
   '检测到非酋波动，正在安抚……',
 ];
+
+// =================== v3 新玩法数据 ===================
+
+// 交易所（股市）
+const STOCK = { name: '地球指数', start: 100 };
+
+// 命运轮盘
+const WHEEL = [
+  { label: '天降横财', effects: { money: 20000, 运气: 3 }, result: '系统给你发了个红包，别问为什么。' },
+  { label: '鬼故事', effects: { 体力: -6 }, result: '你做了个噩梦，醒来比睡前更累。' },
+  { label: '桃花朵朵', effects: { 颜值: 3, 情商: 3 }, result: '今天镜子里的你，格外顺眼。' },
+  { label: '灵光一闪', effects: { 智商: 4, exp: 10 }, result: '你突然想通了一个困扰已久的 bug。' },
+  { label: '破财消灾', effects: { money: -10000, 运气: 2 }, result: '钱没了，但好像避了更大的坑。' },
+  { label: '贵人点拨', effects: { 财运: 4, 情商: 2 }, result: '一个陌生人的话，点醒了你。' },
+  { label: '白嫖获利', effects: { money: 5000 }, result: '你白捡了一笔，心情大好。' },
+  { label: '再来一次', effects: {}, result: '轮盘卡了一下，免费再转一圈。' },
+];
+
+// 高考答题（迷你游戏）
+const QUIZ = [
+  { q: '「996」指的是？', a: ['早9晚9每周6', '9点上班6点下班', '9块9包邮', '九转大肠'], ans: 0 },
+  { q: '以下哪个不是编程语言？', a: ['Python', 'Java', 'C++', '康师傅'], ans: 3 },
+  { q: '股市里的「韭菜」通常指？', a: ['被割的散户', '一种蔬菜', '割草机', '绿帽子'], ans: 0 },
+  { q: '「内卷」最贴近的反义词是？', a: ['躺平', '外卷', '卷心菜', '卷尺'], ans: 0 },
+  { q: '房产证最核心的作用是？', a: ['证明你有房', '当扇子', '垫桌脚', '包辣条'], ans: 0 },
+  { q: '「PUA」原意最接近？', a: ['情感操控', '一个品牌', '一种做饭方式', '打游戏术语'], ans: 0 },
+];
+
+// 阶段委托（每进入新阶段随机抽一个，完成给奖励）
+const QUESTS = {
+  '童年': [
+    { text: '把智商练到 60', cond: s => s.attrs.智商 >= 60, reward: { exp: 20, attrs: { 智商: 2 } } },
+    { text: '把体力练到 60', cond: s => s.attrs.体力 >= 60, reward: { exp: 20, attrs: { 体力: 2 } } },
+  ],
+  '少年': [
+    { text: '把情商练到 60', cond: s => s.attrs.情商 >= 60, reward: { exp: 25, attrs: { 情商: 3 } } },
+    { text: '攒够 ¥10,000', cond: s => s.money >= 10000, reward: { money: 3000, exp: 10 } },
+  ],
+  '青年': [
+    { text: '年薪达到 ¥15万', cond: s => s.salary >= 150000, reward: { exp: 30, attrs: { 财运: 3 } } },
+    { text: '掌握 3 项以上技能', cond: s => Object.keys(s.skills).length >= 3, reward: { exp: 40, money: 5000 } },
+  ],
+  '中年': [
+    { text: '资产突破 ¥50万', cond: s => s.money >= 500000, reward: { money: 20000, exp: 30 } },
+    { text: '有房且负债 < ¥10万', cond: s => s.house === 1 && s.debt < 100000, reward: { exp: 30, attrs: { 情商: 3 } } },
+  ],
+  '老年': [
+    { text: '活到 75 岁且体力 > 40', cond: s => s.age >= 75 && s.attrs.体力 > 40, reward: { attrs: { 体力: 5 }, exp: 20 } },
+  ],
+};
+
