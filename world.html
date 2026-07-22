@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>地球Online · 3D 世界</title>
+<link rel="stylesheet" href="style.css" />
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0f0f17; }
+  #c { position: fixed; inset: 0; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-family: "SFMono-Regular", Consolas, "PingFang SC", "Microsoft YaHei", monospace; }
+  #stats { position: absolute; top: 14px; left: 14px; background: rgba(26,26,38,.85); border: 1px solid #2e2e3e; border-radius: 10px; padding: 10px 14px; color: #e8e8f0; font-size: 13px; line-height: 1.9; min-width: 150px; }
+  #stats b { color: #ef9f27; }
+  #log { position: absolute; top: 14px; right: 14px; width: 250px; background: rgba(26,26,38,.8); border: 1px solid #2e2e3e; border-radius: 10px; padding: 8px 12px; color: #8a8aa0; font-size: 11.5px; max-height: 210px; overflow: hidden; }
+  #log .li { padding: 3px 0; border-bottom: 1px solid #2e2e3e; }
+  #log .li:first-child { color: #e8e8f0; }
+  #prompt { position: absolute; bottom: 96px; left: 50%; transform: translateX(-50%); background: rgba(239,159,39,.95); color: #1a1400; font-weight: 700; padding: 9px 18px; border-radius: 22px; font-size: 14px; display: none; white-space: nowrap; }
+  #help { position: absolute; bottom: 14px; left: 14px; color: #8a8aa0; font-size: 12px; background: rgba(26,26,38,.75); border: 1px solid #2e2e3e; border-radius: 8px; padding: 8px 12px; }
+  #back { position: absolute; bottom: 14px; right: 14px; }
+  #back a { color: #4d96ff; font-size: 12px; text-decoration: none; background: rgba(26,26,38,.75); border: 1px solid #2e2e3e; border-radius: 8px; padding: 8px 12px; display: inline-block; }
+  #intro { position: fixed; inset: 0; background: rgba(8,8,14,.96); display: flex; align-items: center; justify-content: center; z-index: 60; pointer-events: auto; }
+  #intro .card { text-align: center; max-width: 520px; }
+  #intro h1 { color: #ef9f27; font-size: 28px; }
+  .err { color: #ff6b6b; }
+  .muted { color: #8a8aa0; line-height: 1.8; }
+  .primary { background: #ef9f27; color: #1a1400; border: none; border-radius: 12px; padding: 13px 30px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 18px; }
+  /* 事件卡 */
+  #evt { position: fixed; inset: 0; background: rgba(8,8,14,.82); display: none; align-items: center; justify-content: center; z-index: 50; pointer-events: auto; }
+  #evt.show { display: flex; }
+  .evt-card { width: min(560px, 92vw); background: #16161f; border: 1px solid #2e2e3e; border-radius: 14px; padding: 22px 24px; color: #e8e8f0; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .evt-stage { color: #ef9f27; font-size: 12px; letter-spacing: 2px; }
+  .evt-title { font-size: 20px; margin: 6px 0 10px; }
+  .evt-desc { color: #a8a8bc; font-size: 14px; line-height: 1.7; margin-bottom: 16px; }
+  .evt-choices button { display: block; width: 100%; text-align: left; margin: 8px 0; padding: 11px 14px; background: #1f1f2b; border: 1px solid #34344a; border-radius: 10px; color: #e8e8f0; font-size: 14px; cursor: pointer; transition: border-color .15s; }
+  .evt-choices button:hover:not(:disabled) { border-color: #ef9f27; }
+  .evt-choices button:disabled { opacity: .38; cursor: not-allowed; }
+  .evt-result { margin-top: 14px; font-size: 14px; color: #4d96ff; line-height: 1.7; }
+  .evt-cont { margin-top: 16px; text-align: right; }
+  .evt-cont button { background: #ef9f27; color: #1a1400; border: none; border-radius: 10px; padding: 10px 20px; font-weight: 700; cursor: pointer; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div id="c"></div>
+  <div id="hud">
+    <div id="stats"></div>
+    <div id="log"></div>
+    <div id="prompt"></div>
+    <div id="help">WASD 移动 · 鼠标拖拽转视角 · Shift 跑 · 走近建筑/路人按 E 互动</div>
+    <div id="back"><a href="index.html">← 切回文字人生</a></div>
+  </div>
+  <div id="intro">
+    <div class="card">
+      <h1>地球Online · 3D 世界</h1>
+      <p class="muted">你降生在这座城市。WASD 走动，鼠标拖拽转镜头，走近<b>建筑</b>或<b>路人</b>按 <b>E</b> 触发人生事件——就像在 GTA 里走到地点接任务。</p>
+      <button class="primary" id="enter">进入世界 ▶</button>
+    </div>
+  </div>
+
+  <div id="evt">
+    <div class="evt-card">
+      <div class="evt-stage"></div>
+      <h2 class="evt-title"></h2>
+      <p class="evt-desc"></p>
+      <div class="evt-choices"></div>
+      <div class="evt-result"></div>
+      <div class="evt-cont" style="display:none"><button id="evt-cont-btn">继续探索 ▶</button></div>
+    </div>
+  </div>
+
+  <script src="three.min.js"></script>
+  <script src="data.js"></script>
+  <script src="world.js"></script>
+</body>
+</html>
